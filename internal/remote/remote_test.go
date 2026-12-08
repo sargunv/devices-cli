@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMappingRewritesPathsInside(t *testing.T) {
@@ -134,6 +135,55 @@ func TestSnapshotFollowsLinksAndSkipsBuildDirectories(t *testing.T) {
 	}
 	if changed.Key() == key {
 		t.Error("the key stays the same after a file changes")
+	}
+}
+
+func TestWriteTarWritesGNUHeadersOnly(t *testing.T) {
+	root := t.TempDir()
+	dir := strings.Repeat("d", 80)
+	file := strings.Repeat("f", 120) + ".rs"
+	if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	host := filepath.Join(root, dir, file)
+	if err := os.WriteFile(host, []byte("long"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A fraction of a second needs a PAX header unless the format is fixed.
+	mtime := time.Date(2024, 5, 6, 7, 8, 9, 123456789, time.UTC)
+	if err := os.Chtimes(host, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+
+	tree, err := Snapshot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := tree.WriteTar(&buf); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	r := tar.NewReader(&buf)
+	for {
+		hdr, err := r.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hdr.Format != tar.FormatGNU {
+			t.Errorf("%s has format %v; want GNU", hdr.Name, hdr.Format)
+		}
+		if hdr.Typeflag == tar.TypeReg && !hdr.ModTime.Equal(mtime.Truncate(time.Second)) {
+			t.Errorf("%s has modification time %v; want %v", hdr.Name, hdr.ModTime, mtime.Truncate(time.Second))
+		}
+		names = append(names, hdr.Name)
+	}
+	want := []string{dir + "/", dir + "/" + file}
+	if !slices.Equal(names, want) {
+		t.Errorf("archive has %q; want %q", names, want)
 	}
 }
 

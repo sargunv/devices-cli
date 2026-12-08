@@ -248,11 +248,15 @@ func (t *Tree) Key() string {
 	return Hash(parts...)
 }
 
-// WriteTar writes the tree as a tar archive.
+// WriteTar writes the tree as a tar archive in GNU format, which stores names
+// longer than 100 bytes in GNU long-name records: the toybox tar of Android 11
+// and older cannot extract PAX long names. With the format set, a header that
+// GNU format cannot hold is an error rather than a PAX header, and
+// modification times lose their fractions of a second.
 func (t *Tree) WriteTar(w io.Writer) error {
 	tw := tar.NewWriter(w)
 	for _, e := range t.entries {
-		hdr := &tar.Header{Name: e.rel, ModTime: e.info.ModTime(), Format: tar.FormatPAX}
+		hdr := &tar.Header{Name: e.rel, ModTime: e.info.ModTime(), Format: tar.FormatGNU}
 		if e.info.IsDir() {
 			hdr.Typeflag, hdr.Name, hdr.Mode = tar.TypeDir, e.rel+"/", 0o755
 			if err := tw.WriteHeader(hdr); err != nil {
