@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -350,6 +351,29 @@ func TestExecPushesTreesWithoutShellStdin(t *testing.T) {
 	bin := t.TempDir()
 	device := t.TempDir()
 	adb := filepath.Join(bin, "adb")
+	hostTar, err := exec.LookPath("tar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The device's tar acts as Android 10 and older's does for the shell user:
+	// it extracts the files, then fails to give them the archive's owner unless
+	// -o keeps the user's.
+	deviceBin := filepath.Join(bin, "device")
+	writeScript(t, filepath.Join(deviceBin, "tar"), `#!/bin/sh
+keep=
+for arg; do
+  case $arg in
+    --no-same-owner) keep=1 ;;
+    --*) ;;
+    -*o*) keep=1 ;;
+  esac
+done
+`+remote.ShellQuote(hostTar)+` "$@" || exit
+if [ -z "$keep" ]; then
+  echo "tar: chown 0:0: Operation not permitted" >&2
+  exit 1
+fi
+`)
 	writeScript(t, adb, `#!/bin/sh
 set -eu
 [ "$1" = -s ] && shift 2
@@ -367,7 +391,7 @@ case "$1" in
       exit 99
     fi
     script=$(printf '%s' "$*" | sed "s|/data/local/tmp/devices-cli|`+device+`|g")
-    exec /bin/sh -c "$script" < /dev/null
+    PATH=`+deviceBin+`:$PATH exec /bin/sh -c "$script" < /dev/null
     ;;
   *)
     exit 1

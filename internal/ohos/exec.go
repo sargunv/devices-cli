@@ -59,7 +59,8 @@ func Exec(ctx context.Context, hdcPath, key, owner string, spec remote.Spec, loc
 			return err
 		}
 		q := remote.ShellQuote
-		_, err = sh.Run(ctx, nil, "tar -xf "+q(archive)+" -C "+q(dir)+" && rm -f "+q(archive))
+		// -o makes the extracting user the owner of the files, as on Android.
+		_, err = sh.Run(ctx, nil, "tar -xof "+q(archive)+" -C "+q(dir)+" && rm -f "+q(archive))
 		return err
 	}
 	root := path.Join(execRoot, remote.Hash(owner))

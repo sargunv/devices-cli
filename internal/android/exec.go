@@ -60,7 +60,10 @@ func (s SDK) Exec(ctx context.Context, serial, owner string, spec remote.Spec, l
 			return err
 		}
 		q := remote.ShellQuote
-		_, err = sh.Run(ctx, nil, "tar -xf "+q(archive)+" -C "+q(dir)+"; status=$?; rm -f "+q(archive)+"; exit $status")
+		// -o makes the extracting user the owner of the files. Without it, the
+		// toybox tar of Android 10 and older tries to give them the archive's
+		// owner, root, which the shell user cannot, and fails.
+		_, err = sh.Run(ctx, nil, "tar -xof "+q(archive)+" -C "+q(dir)+"; status=$?; rm -f "+q(archive)+"; exit $status")
 		return err
 	}
 	copies, mapping, err := remote.Plan(spec, path.Join(execRoot, remote.Hash(owner)), sendFile, sendTree)
