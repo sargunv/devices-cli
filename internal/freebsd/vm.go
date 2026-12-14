@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/sargunv/devices-cli/internal/process"
@@ -100,13 +99,7 @@ func (r *Request) Prepare(context.Context) error {
 	if err != nil {
 		return err
 	}
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
+	if err := state.Flock(f); err != nil {
 		f.Close()
 		return fmt.Errorf("lock %s: %w", f.Name(), err)
 	}
@@ -175,7 +168,7 @@ func (r *Request) Start(_ context.Context, owner string, running []state.Instanc
 	cmd.Stderr = logFile
 	// Its own session keeps the VM running after devices-cli exits and makes
 	// anyvm and QEMU a process group to stop.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	process.Detach(cmd)
 	if r.launchLock != nil {
 		cmd.ExtraFiles = []*os.File{r.launchLock}
 	}

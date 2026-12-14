@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -35,7 +36,8 @@ type env struct {
 func setup(t *testing.T, config string) *env {
 	t.Helper()
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "devices-cli")
+	// Windows only runs a program whose name has an extension.
+	bin := filepath.Join(dir, "devices-cli.exe")
 	if out, err := exec.Command("go", "build", "-o", bin, "..").CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
@@ -124,6 +126,17 @@ func (e *env) getConcurrently(a, b string, args ...string) (string, string) {
 		e.t.Fatalf("got %v; want one device for a and another for b", ids)
 	}
 	return ids["a1"], ids["b"]
+}
+
+// running reports whether a process has the ID.
+func running(pid int) bool {
+	// On Windows, FindProcess fails when no process has the ID.
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = p.Release() }()
+	return runtime.GOOS == "windows" || p.Signal(syscall.Signal(0)) == nil
 }
 
 // output runs a command and returns its trimmed combined output.
@@ -218,7 +231,7 @@ func TestAndroidEmulators(t *testing.T) {
 	if l := e.ls(); len(l.Instances) != 0 {
 		t.Errorf("after release: %+v", l.Instances)
 	}
-	if err := exec.Command("kill", "-0", strconv.Itoa(pid)).Run(); err == nil {
+	if running(pid) {
 		t.Errorf("a's emulator process %d still runs", pid)
 	}
 }
@@ -361,7 +374,7 @@ func TestHarmonyOSEmulators(t *testing.T) {
 	if _, _, err := e.run(a, "release"); err != nil {
 		t.Fatal(err)
 	}
-	if err := exec.Command("kill", "-0", strconv.Itoa(pid)).Run(); err == nil {
+	if running(pid) {
 		t.Errorf("a's emulator process %d still runs", pid)
 	}
 	instances, _ := filepath.Glob(filepath.Join(e.stateDir(), "harmonyos", "devices_cli_*"))

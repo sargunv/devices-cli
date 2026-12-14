@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/sargunv/devices-cli/internal/process"
@@ -237,19 +237,39 @@ func (r *Request) launch(port int, logPath string, extra []string, headful bool)
 	cmd.Stderr = logFile
 	// Its own session keeps the emulator running after devices-cli exits and
 	// out of the terminal's signals, and makes it a process group to stop.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	process.Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return state.Instance{}, fmt.Errorf("start emulator: %w", err)
 	}
 	go func() { _ = cmd.Wait() }()
-	return state.Instance{
+	inst := state.Instance{
 		Kind:       KindName,
 		Definition: r.Definition(),
 		ID:         fmt.Sprintf("emulator-%d", port),
 		PID:        cmd.Process.Pid,
 		Port:       port,
 		Log:        logPath,
-	}, nil
+	}
+	if runtime.GOOS == "windows" {
+		awaitConsole(inst)
+	}
+	return inst, nil
+}
+
+// awaitConsole waits until the emulator listens on its console port, for a
+// few seconds at most. On Windows, emulators that start at the same moment
+// deadlock where they start the netsim daemon that they share. Start runs
+// under the state lock, so this wait keeps the next emulator from starting
+// until this one is past that point.
+func awaitConsole(inst state.Instance) {
+	address := net.JoinHostPort("127.0.0.1", strconv.Itoa(inst.Port))
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && alive(inst); {
+		if conn, err := net.DialTimeout("tcp", address, time.Second); err == nil {
+			_ = conn.Close()
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 func freePort(running []state.Instance) (int, error) {

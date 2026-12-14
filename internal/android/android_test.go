@@ -1,3 +1,7 @@
+// The fake SDK tools are shell scripts.
+
+//go:build unix
+
 package android
 
 import (

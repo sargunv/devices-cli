@@ -1,3 +1,7 @@
+// The fake hdc is a shell script.
+
+//go:build unix
+
 package ohos
 
 import (

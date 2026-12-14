@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -105,6 +106,12 @@ func (s SDK) adbStreams(ctx context.Context, stdin io.Reader, stdout, stderr io.
 	cmd.Env = append(os.Environ(), "ADB_MDNS=0")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
 	cmd.WaitDelay = time.Second
+	if runtime.GOOS == "windows" {
+		out, errOut := &textModeWriter{w: stdout}, &textModeWriter{w: stderr}
+		cmd.Stdout, cmd.Stderr = out, errOut
+		defer out.flush()
+		defer errOut.flush()
+	}
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
@@ -118,5 +125,39 @@ func (s SDK) adbStreams(ctx context.Context, stdin io.Reader, stdout, stderr io.
 			hint = "check that ANDROID_HOME's platform-tools work"
 		}
 		return 0, fmt.Errorf("run %s: %w; %s", s.adbPath(), err, hint)
+	}
+}
+
+// textModeWriter undoes what adb on Windows does to its output, which is to
+// write a carriage return before every line feed.
+type textModeWriter struct {
+	w io.Writer
+	// held is whether the last byte was a carriage return, which is written
+	// only if no line feed follows it.
+	held bool
+}
+
+func (t *textModeWriter) Write(p []byte) (int, error) {
+	out := make([]byte, 0, len(p)+1)
+	for _, b := range p {
+		if t.held && b != '\n' {
+			out = append(out, '\r')
+		}
+		t.held = b == '\r'
+		if !t.held {
+			out = append(out, b)
+		}
+	}
+	if _, err := t.w.Write(out); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// flush writes a carriage return that ended the output.
+func (t *textModeWriter) flush() {
+	if t.held {
+		t.held = false
+		_, _ = t.w.Write([]byte{'\r'})
 	}
 }

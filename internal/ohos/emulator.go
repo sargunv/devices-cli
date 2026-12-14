@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/sargunv/devices-cli/internal/process"
@@ -149,7 +148,7 @@ func (r *Request) Start(_ context.Context, owner string, running []state.Instanc
 	cmd.Stderr = logFile
 	// Its own session keeps QEMU running after devices-cli exits and out of
 	// the terminal's signals.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	process.Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return state.Instance{}, fmt.Errorf("start QEMU: %w", err)
 	}
