@@ -27,7 +27,8 @@ the latest commit. Or install with Go directly:
 go install github.com/sargunv/devices-cli@main
 ```
 
-devices-cli runs on macOS and Linux.
+devices-cli runs on macOS, Linux, and Windows. On Windows it supports Android
+emulators and physical Android devices.
 
 ## Use
 
@@ -95,7 +96,8 @@ which takes about 30 seconds on an Apple silicon laptop. A new AVD first boots
 once on its own to set up its disk images, which adds one boot to the first
 `get` that uses it.
 
-On Linux, emulators need KVM; on a GitHub Actions runner, enable it first:
+On Windows, emulators need the Windows Hypervisor Platform feature. On Linux,
+they need KVM; on a GitHub Actions runner, enable it first:
 
 ```sh
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -393,7 +395,8 @@ then run `systemctl --user enable --now devices-cli-gc.timer`.
 
 `mise install` sets up the tools. `mise run check` lints and checks formatting,
 `mise run fix` formats, and `mise run test` runs the unit tests, which use fake
-SDK tools and boot nothing.
+SDK tools and boot nothing. The fakes are shell scripts, so Windows runs only
+the tests that need none.
 
 `mise run integration` boots real devices through the built CLI and checks
 reuse, isolation between owners, owner-gone collection, and release. Each test

@@ -15,15 +15,25 @@ import (
 	"time"
 )
 
+// host returns the absolute host path of a slash-separated path, which has a
+// drive on Windows.
+func host(path string) string {
+	abs, err := filepath.Abs(filepath.FromSlash(path))
+	if err != nil {
+		panic(err)
+	}
+	return abs
+}
+
 func TestMappingRewritesPathsInside(t *testing.T) {
-	m := Mapping{"/w/crate": "/dev/sync/1", "/w/crate/target/test": "/dev/bin/2/test"}
+	m := Mapping{host("/w/crate"): "/dev/sync/1", host("/w/crate/target/test"): "/dev/bin/2/test"}
 	cases := map[string]string{
-		"/w/crate":                     "/dev/sync/1",
-		"/w/crate/testdata/x.json":     "/dev/sync/1/testdata/x.json",
-		"/w/crate/target/test":         "/dev/bin/2/test",
-		"/w/crateful/x":                "/w/crateful/x",
-		"relative/path":                "relative/path",
-		"--filter=/w/crate/testdata/x": "--filter=/w/crate/testdata/x",
+		host("/w/crate"):                          "/dev/sync/1",
+		host("/w/crate/testdata/x.json"):          "/dev/sync/1/testdata/x.json",
+		host("/w/crate/target/test"):              "/dev/bin/2/test",
+		host("/w/crateful/x"):                     host("/w/crateful/x"),
+		"relative/path":                           "relative/path",
+		"--filter=" + host("/w/crate/testdata/x"): "--filter=" + host("/w/crate/testdata/x"),
 	}
 	for in, want := range cases {
 		if got := m.Rewrite(in); got != want {
@@ -53,12 +63,12 @@ func TestMappingMatchesThroughSymbolicLinks(t *testing.T) {
 
 func TestCommandScript(t *testing.T) {
 	spec := Spec{
-		Program: "/w/target/t",
-		Args:    []string{"--exact", "it's", "/w/crate/x"},
-		Env:     map[string]string{"B": "/w/crate", "A": "a b"},
-		Dir:     "/w/crate",
+		Program: host("/w/target/t"),
+		Args:    []string{"--exact", "it's", host("/w/crate/x")},
+		Env:     map[string]string{"B": host("/w/crate"), "A": "a b"},
+		Dir:     host("/w/crate"),
 	}
-	got := spec.Command(Mapping{"/w/crate": "/d/s", "/w/target/t": "/d/b/t"}).Script()
+	got := spec.Command(Mapping{host("/w/crate"): "/d/s", host("/w/target/t"): "/d/b/t"}).Script()
 	want := `cd /d/s && exec env 'A=a b' B=/d/s /d/b/t --exact 'it'\''s' /d/s/x`
 	if got != want {
 		t.Errorf("Script() =\n  %s\nwant\n  %s", got, want)

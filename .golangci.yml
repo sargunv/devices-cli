@@ -12,13 +12,14 @@ linters:
     - usestdlibvars
   settings:
     errcheck:
-      # Output to the terminal and cleanup of files and listeners have no
-      # useful recovery.
+      # Output to the terminal and cleanup of files, listeners, and handles
+      # have no useful recovery.
       exclude-functions:
         - fmt.Fprint
         - fmt.Fprintf
         - fmt.Fprintln
         - (*os.File).Close
         - (net.Listener).Close
+        - golang.org/x/sys/windows.CloseHandle
         - (*text/tabwriter.Writer).Flush
         - os.Remove

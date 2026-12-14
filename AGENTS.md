@@ -21,7 +21,8 @@ is the user contract; `--help` text must agree with it.
   emulator, created and started with its `Emulator` command line.
 - `internal/freebsd/`: per-owner FreeBSD VMs through anyvm.
 - `internal/wine/`: per-owner Wine prefixes with native DLLs.
-- `internal/process/`: helpers for the device processes kinds launch.
+- `internal/process/`: helpers for the device processes kinds launch, with one
+  implementation for Unix and one for Windows.
 - `internal/remote/`: what `exec` runs on a device: path mapping, the copies of
   the program and synced directories, and shell quoting. Each kind's `exec.go`
   runs it there.
@@ -41,7 +42,9 @@ test needs `ANDROID_HOME`).
   and recorded. Android definitions carry the `devices-cli-` prefix and
   simulators the `devices-cli ` name prefix.
 - The state lock covers only quick work. Installs and boot waits happen outside
-  it; slow definition setup takes its own per-definition lock.
+  it; slow definition setup takes its own per-definition lock. On Windows, an
+  Android emulator launch holds it for about a second, until the emulator
+  listens on its console, because emulators that start together deadlock.
 - Collection must work without an SDK in the environment, since scheduled `gc`
   runs without one.
 - Unit tests never start real devices; they use fakes and fake SDK scripts. Only

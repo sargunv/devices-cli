@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/sargunv/devices-cli/internal/ohos"
@@ -205,7 +204,7 @@ func (r *Request) Start(ctx context.Context, owner string, running []state.Insta
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	// Its own session keeps the emulator running after devices-cli exits and
 	// out of the terminal's signals.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	process.Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = removeInstance(r.Root, name)
 		return state.Instance{}, fmt.Errorf("start the HarmonyOS emulator: %w", err)

@@ -60,7 +60,7 @@ func (s SDK) adbPath() string {
 		if s.ADB == "" {
 			return sdkADB
 		}
-		if _, err := os.Stat(sdkADB); err == nil {
+		if _, err := exec.LookPath(sdkADB); err == nil {
 			return sdkADB
 		}
 	}
@@ -108,11 +108,11 @@ func (s SDK) install(ctx context.Context, log io.Writer, pkgs [][]string) error 
 // findTool returns the path of an SDK command-line tool: from the SDK's
 // command-line tools if it has them, otherwise from PATH.
 func (s SDK) findTool(name string) string {
-	candidates := []string{filepath.Join(s.Root, "cmdline-tools", "latest", "bin", name)}
-	matches, _ := filepath.Glob(filepath.Join(s.Root, "cmdline-tools", "*", "bin", name))
-	candidates = append(candidates, matches...)
-	for _, path := range candidates {
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+	dirs := []string{filepath.Join(s.Root, "cmdline-tools", "latest", "bin")}
+	matches, _ := filepath.Glob(filepath.Join(s.Root, "cmdline-tools", "*", "bin"))
+	for _, dir := range append(dirs, matches...) {
+		// On Windows, LookPath finds the tool's .exe or .bat file.
+		if path, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
 			return path
 		}
 	}

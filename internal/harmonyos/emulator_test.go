@@ -1,3 +1,7 @@
+// The fake Emulator is a shell script.
+
+//go:build unix
+
 package harmonyos
 
 import (

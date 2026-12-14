@@ -1,3 +1,7 @@
+// The fake xcrun is a shell script.
+
+//go:build unix
+
 package apple
 
 import (

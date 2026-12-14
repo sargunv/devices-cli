@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/sargunv/devices-cli/internal/remote"
@@ -169,13 +168,7 @@ func (r *Request) WaitReady(ctx context.Context, inst state.Instance) error {
 		return err
 	}
 	defer lock.Close()
-	for {
-		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
+	if err := state.Flock(lock); err != nil {
 		return fmt.Errorf("lock %s: %w", lock.Name(), err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, r.BootTimeout)

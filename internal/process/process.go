@@ -1,17 +1,15 @@
 // Package process holds the helpers that kinds share for the device processes
 // they launch: each runs in its own process group and is recognized by its
-// command line.
+// command line. Windows has no process groups, so a group there is a process
+// and its descendants.
 package process
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -24,12 +22,11 @@ func Running(pid int, substrings ...string) bool {
 		return false
 	}
 	for attempt := 0; ; attempt++ {
-		out, err := exec.Command("ps", "-ww", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
-		if err != nil {
-			// ps fails when no process has the ID.
+		line, ok := commandLine(pid)
+		if !ok {
 			return false
 		}
-		if containsAll(" "+strings.TrimSpace(string(out))+" ", substrings) {
+		if containsAll(" "+line+" ", substrings) {
 			return true
 		}
 		if attempt == 1 {
@@ -40,14 +37,14 @@ func Running(pid int, substrings ...string) bool {
 }
 
 // GroupRunning reports whether the process group pgid has a process whose
-// command line matches the extended regular expression pattern. As in Running,
-// a miss is checked once more unless the group is gone.
+// command line matches the regular expression pattern. As in Running, a miss
+// is checked once more unless the group is gone.
 func GroupRunning(pgid int, pattern string) bool {
 	if pgid <= 0 {
 		return false
 	}
 	for attempt := 0; ; attempt++ {
-		if exec.Command("pgrep", "-g", strconv.Itoa(pgid), "-f", pattern).Run() == nil {
+		if groupMatches(pgid, pattern) {
 			return true
 		}
 		if attempt == 1 || WaitGone(pgid, 0) {
@@ -64,34 +61,6 @@ func containsAll(s string, substrings []string) bool {
 		}
 	}
 	return true
-}
-
-// StopGroup sends SIGTERM to the process group pgid, then SIGKILL if it
-// outlives timeout, and waits until the group is gone.
-func StopGroup(pgid int, timeout time.Duration) error {
-	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL} {
-		if err := syscall.Kill(-pgid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
-			return err
-		}
-		if WaitGone(pgid, timeout) {
-			return nil
-		}
-	}
-	return fmt.Errorf("process group %d survived SIGKILL", pgid)
-}
-
-// WaitGone waits up to timeout for the process group pgid to end.
-func WaitGone(pgid int, timeout time.Duration) bool {
-	deadline := time.Now().Add(timeout)
-	for {
-		if err := syscall.Kill(-pgid, 0); errors.Is(err, syscall.ESRCH) {
-			return true
-		}
-		if time.Now().After(deadline) {
-			return false
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 }
 
 // Bindable reports whether a TCP port on 127.0.0.1 is free.
